@@ -14,7 +14,7 @@ Les repères et les liaisons sont indicatifs. La carte montre les régions conce
 
 ## Voix
 
-La voix française de l’appareil est sélectionnée au départ. Sa disponibilité et son éventuel recours à un service distant dépendent du navigateur et du système. Si aucune voix ne fonctionne, le texte défile selon sa longueur.
+Si le navigateur propose une voix française au démarrage, elle est sélectionnée. Sinon, le lecteur propose Kokoro FR. Sa disponibilité et son éventuel recours à un service distant dépendent du navigateur et du système. Si aucune voix ne fonctionne, le texte défile selon sa longueur.
 
 Kokoro FR utilise localement la voix ff_siwis. Au premier lancement, autorise le téléchargement du modèle quantifié (environ 92 Mo), du moteur et de la voix. Le chargement peut être long sur mobile. Le navigateur réutilise le modèle en cache si possible. Privilégie une adresse HTTPS ou localhost. Une connexion est nécessaire pour récupérer les composants externes. En cas d’échec, l’atlas réessaie avec la voix de l’appareil.
 
@@ -37,6 +37,6 @@ Le fichier `public/index.html` contient la structure, les données JSON dans le 
 
 ## Sources et crédits
 
-Projet de fans non officiel et non commercial. Les liens vers les biographies et illustrations figurent dans l’atlas. Le fond de carte provient de [Riot Games via EarlyGame](https://earlygame.com/lol/lol-lore-runeterra). Les icônes Lucide sont accompagnées de leur licence. La voix optionnelle utilise [Kokoro ONNX](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX), ONNX Runtime Web et phonemizer.
+Projet de fans non officiel et non commercial. Les liens vers les biographies et illustrations figurent dans l’atlas. Le fond de carte provient de [Riot Games via EarlyGame](https://earlygame.com/lol/lol-lore-runeterra). Les icônes Lucide sont accompagnées de leur licence. La voix optionnelle utilise [Kokoro ONNX](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX), ONNX Runtime Web et [Piper Plus G2P](https://www.npmjs.com/package/@piper-plus/g2p).
 
 Atlas des légendes was created under Riot Games’ “Legal Jibber Jabber” policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project.
