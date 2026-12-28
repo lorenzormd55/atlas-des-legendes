@@ -248,8 +248,9 @@ function systemFailure(id){
  if(id!==token)return;silence();
  runningVoice='mute';voiceNote='Voix indisponible sur cet appareil. Défilement sans voix.';read(id)
 }
-function fallback(id){
+function fallback(id,error){
  if(id!==token)return;
+ console.warn('Kokoro',String(error||'Sortie audio non disponible'));
  voiceNote='Kokoro indisponible. Relais par la voix de l’appareil.';voice='system';runningVoice='system';
  if($('voice'))$('voice').value=voice;
  silence();if(paused){nowKind='';return}read(id)
@@ -270,7 +271,7 @@ function synth(txt){
   const u=URL.createObjectURL(new Blob([$('voicescript').textContent],{type:'text/javascript'}));
   worker=new Worker(u,{type:'module'});
   worker.onmessage=({data})=>{const job=jobs.get(data.id);if(!job)return;jobs.delete(data.id);clearTimeout(job.t);if(data.error)job.fail(Error(data.error));else job.ok(data.audio)};
-  worker.onerror=()=>{for(const job of jobs.values()){clearTimeout(job.t);job.fail(Error('Module'))}jobs.clear();worker.terminate();worker=null;sampleCache.clear()}
+  worker.onerror=(err)=>{for(const job of jobs.values()){clearTimeout(job.t);job.fail(Error(err.message||'Module vocal'))}jobs.clear();worker.terminate();worker=null;sampleCache.clear()}
  }
  const result=new Promise((ok,fail)=>{
   const id=++req;const t=setTimeout(()=>{jobs.delete(id);fail(Error('Délai dépassé'))},120000);
@@ -285,7 +286,7 @@ function read(id){
  if(runningVoice==='mute'){nowKind='wait';waitFor(Math.max(1800,txt.split(/\s+/).length*350)/rate,id,()=>advance(id));return}
  if(runningVoice==='kokoro'){
   nowKind='loading';statusText('Kokoro · '+(worker?'Synthèse en cours…':'Chargement du modèle français…'));
-  try{synth(txt).then(pcm=>{if(id!==token)return;output(pcm,id);if(chunks[chunk+1]&&runningVoice==='kokoro')synth(chunks[chunk+1]).catch(()=>{})}).catch(()=>fallback(id))}catch{fallback(id)}
+  try{synth(txt).then(pcm=>{if(id!==token)return;output(pcm,id);if(chunks[chunk+1]&&runningVoice==='kokoro')synth(chunks[chunk+1]).catch(()=>{})}).catch(e=>fallback(id,e))}catch(e){fallback(id,e)}
   return
  }
  if(!window.speechSynthesis||!window.SpeechSynthesisUtterance)return systemFailure(id);
