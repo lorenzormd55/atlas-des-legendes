@@ -3,6 +3,7 @@ const $=s=>document.getElementById(s),{R,H,E,A,P,links,bysec,arts}=JSON.parse($(
 const entries=Object.entries,keys=Object.keys,all=(obj,fn)=>entries(obj).map(([k,v],i)=>fn(k,v,i)).join(''), esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),norm=s=>s.toLowerCase().replaceAll('œ','oe').normalize('NFD').replace(/[^a-z0-9]/g,''),icon=n=>ICONS[n]||'',go=(d,s,c='',attrs='')=>'<button class="'+c+'" data-go="'+esc(d)+'" '+attrs+'>'+s+'</button>',btn=(d,i,t,c='inline')=>go(d,icon(i)+(c=='square'?'':'<span>'+t+'</span>'),c,'aria-label="'+esc(t)+'" title="'+esc(t)+'"'),pic=i=>'url("'+ART[i]+'")',bg=(i,d='linear-gradient(0deg,#05141ff2,#07182108)')=>"style='background-image:"+d+','+pic(i)+"'",banner=(i,t,l,tight=false)=>'<div class="banner '+(tight?'tight':'')+'" '+bg(i,'linear-gradient(transparent,transparent)')+'><div class="small">'+l+'</div><h1>'+t+'</h1></div>',pad=s=>'<div class="pad">'+s+'</div>',title=s=>'<h3>'+s+'</h3>',little=s=>'<div class="smalltext">'+s+'</div>',div=(c,s)=>'<div class="'+c+'">'+s+'</div>',chip=(k,t,yes=false)=>go(k,t,'chip'+(yes?' on':'')),group=s=>div('buttons',s),fmt=i=>String(i).padStart(2,'0'),hname=k=>H[k].n;
 const heroes=keys(H).sort((a,b)=>hname(a).localeCompare(hname(b),'fr')),regions=keys(R),world=keys(E),books=keys(P),nav=[['home','Map','Carte'],['heroes','Users','Champions'],['time','History','Chronologie'],['book','BookOpen','Livre']];
 let route='home',trail=[],steps=[],pos=0,mode='',selected='',active='',playing=false,ended=false,voice='system',rate=1,token=0,timer,context,source,worker,req=0,job,loading,uttering,delayed,filterR='',query='';
+const scenes=heroes.flatMap(k=>H[k].s.map((s,i)=>({k,i,match:norm(s.t+' '+s.d)})));
 const qs={jinx:'powder',vi:'violet',warwick:'vander',missfortune:'sarahfortune',xinzhao:'viscero',maitreyi:'masteryi',pantheon:'atreus',nunuetwillump:'nunu willump',mordekaiser:'sahnuzal',brand:'keganrodhe',swain:'jericho',twistedfate:'tobiasfelix',lux:'luxanna',thresh:'erlokgrael',jarvaniv:'j4',caitlyn:'kiramman'};
 const pageText=Object.fromEntries(entries(P).map(([n,p])=>[n,norm([p.t,p.sec,...p.items.flat()].join(' '))]));
 const heroRE=new RegExp('(^|[^\\p{L}\\p{N}])('+heroes.map(hname).sort((a,b)=>b.length-a.length).map(s=>s.replaceAll('.','\\.')).join('|')+')(?=$|[^\\p{L}\\p{N}])','gu');
@@ -18,7 +19,7 @@ function stepList(ss,d,sel=-1,labels=true,spot){
 }
 function bookmark(){
  try {
-  const [k,i]=JSON.parse(localStorage.getItem('atlas-lecture'));
+  const [k,p,rev]=JSON.parse(localStorage.getItem('atlas-lecture'));const i=rev===2?p:(H[k]?.oldSteps?.[p]??p);
   if(!heroes.includes(k)||!Number.isInteger(i)||!H[k].s[i])return '';
   return btn('hero/'+k+'/'+i,'BookOpen','Reprendre · '+H[k].n+' · '+(i+1)+'/'+H[k].s.length,'action wide')
  }catch{return ''}
@@ -40,16 +41,34 @@ function book(){return banner(7,'Les chroniques','Le livre intégral · 12 chapi
 function personList(k){let list=heroes.filter(a=>!k||H[a].r==k);return pad('<h1>Champions</h1>'+little('Les '+list.length+' portraits sont classés par région associée. Le replay suit les lieux mentionnés dans chaque histoire.')+'<select id="homefilter" class="wide" aria-label="Région associée"><option value="">Toutes les régions</option>'+all(R,(r,z)=>'<option value="'+r+'" '+(k==r?'selected':'')+'>'+z.n+'</option>')+'</select>'+list.map(herow).join(''))}
 function find(){
  let q=norm(query);if(!q)return pad(little('Entre un nom ou un lieu pour lancer la recherche.'));
+ const found=q.length<3?[]:scenes.filter(s=>s.match.includes(q));
  const lieux=regions.flatMap(r=>spotsFor(r).map((name,i)=>({r,name,i}))).filter(l=>norm(l.name).includes(q));
  let h=heroes.filter(k=>norm(hname(k)+' '+(qs[k]||'')).includes(q)),r=regions.filter(k=>norm(R[k].n+' '+R[k].tag).includes(q)),e=world.filter(k=>norm(E[k].t+' '+E[k].d).includes(q)),p=books.filter(n=>pageText[n].includes(q));
- return pad('<h2>Résultats pour « '+esc(query)+' »</h2>'+(!h.length&&!r.length&&!e.length&&!p.length&&!lieux.length?little('Aucun résultat. Essaie un autre nom ou un mot du récit.'):'')+(r.length?tiles(r):'')+(h.length?title('Champions · '+h.length)+h.map(herow).join(''):'')+(lieux.length?title('Lieux · '+lieux.length)+lieux.map(({r,name,i})=>row('zone/'+r+'/timeline/'+i,name,R[r].n,art(r))).join(''):'')+(e.length?title('Événements · '+e.length)+e.map(k=>row('world/all/'+world.indexOf(k),E[k].t,A[E[k].a],art(E[k].r))).join(''):'')+(p.length?title('Dans le livre · '+p.length)+p.map(pageRow).join(''):''))
+ return pad('<h2>Résultats pour « '+esc(query)+' »</h2>'+(!h.length&&!r.length&&!e.length&&!p.length&&!found.length&&!lieux.length?little('Aucun résultat. Essaie un autre nom ou un mot du récit.'):'')+(r.length?tiles(r):'')+(h.length?title('Champions · '+h.length)+h.map(herow).join(''):'')+(lieux.length?title('Lieux · '+lieux.length)+lieux.map(({r,name,i})=>row('zone/'+r+'/timeline/'+i,name,R[r].n,art(r))).join(''):'')+(e.length?title('Événements · '+e.length)+e.map(k=>row('world/all/'+world.indexOf(k),E[k].t,A[E[k].a],art(E[k].r))).join(''):'')+(found.length?title('Dans les portraits · '+found.length)+found.map(({k,i})=>{let s=H[k].s[i];return row('hero/'+k+'/'+i,H[k].n+' · '+s.t,R[s.r].n,null,fmt(i+1))}).join(''):'')+(p.length?title('Dans le livre · '+p.length)+p.map(pageRow).join(''):''))
 }
-function info(){return pad('<h1>À propos de l’atlas</h1>'+title('Explorer')+div('reading','<p>Fais glisser la carte ou utilise les boutons de zoom. Touche un blason pour voir sa frise. Piltover et Zaun partagent un même emplacement. Les entrées au bas de la carte représentent les lieux hors champ et les récits sans position fixe.</p><p>Le menu des lieux filtre les événements qui se déroulent dans la zone choisie. L’accueil retient la dernière étape d’un portrait sur cet appareil si le stockage local est disponible. Les traits relient les régions d’un même événement ou deux décors successifs. Les trajets sont indicatifs et le fond de carte reste celui de la même époque. Une même région peut rester à l’écran pendant plusieurs étapes.</p>')+title('Écouter')+div('reading','<p>Dans un replay, sélectionne une étape ou lance la lecture continue. Si le navigateur annonce une voix française, elle est proposée en priorité. Sinon, Kokoro est proposé à la place. Kokoro télécharge à la demande un modèle de synthèse vocale d’environ 92 Mo, ainsi que son moteur. Il lit le texte localement. Le débit dépend de ton appareil. Si la voix est indisponible, la lecture passe au mode suivant.</p><p>Le mode sans voix avance selon la longueur du texte. Les replays personnels et régionaux s’arrêtent à la dernière étape. Dans le livre, la voix lit la section choisie.</p>')+title('Repères et continuité')+div('reading','<p>Cette adaptation reprend les 66 sections des Chroniques de Runeterra, avec 173 biographies et une sélection de rôles secondaires. Les frises proposent un ordre de lecture. Les scènes de légendes, les versions antérieures et les événements sans date sont signalés lorsque leur place est incertaine. Arcane sert de fil conducteur pour les cités sœurs.</p>')+title('Sources et crédits')+links.map(([a,u])=>external(a,u)).join('')+external('Relief de Runeterra · Riot Games via EarlyGame','https://earlygame.com/lol/lol-lore-runeterra')+external('Carte du monde · Riot Games','https://map.leagueoflegends.com/fr_FR')+arts.map((u,i)=>external('Illustration · '+(regions.find(k=>R[k].a===i)?R[regions.find(k=>R[k].a===i)].n:'Accueil'),u)).join('')+external('Kokoro · modèle ONNX et voix ff_siwis','https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX')+external('Prononciation française · Piper Plus G2P','https://www.npmjs.com/package/@piper-plus/g2p')+external('Icônes · Lucide','https://lucide.dev/license')+external('Règles des projets de fans','https://www.riotgames.com/en/legal')+little('Projet de fans non officiel et non commercial. Atlas des légendes was created under Riot Games’ “Legal Jibber Jabber” policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project.'))}
+function info(){return pad('<h1>À propos de l’atlas</h1>'+title('Explorer')+div('reading','<p>Fais glisser la carte ou utilise les boutons de zoom. Touche un blason pour voir sa frise. Piltover et Zaun partagent un même emplacement. Les entrées au bas de la carte représentent les lieux hors champ et les récits sans position fixe.</p><p>Le menu des lieux filtre les événements qui se déroulent dans la zone choisie. L’accueil retient la dernière étape d’un portrait sur cet appareil si le stockage local est disponible. Les traits relient les régions d’un même événement ou deux décors successifs. Les trajets sont indicatifs et le fond de carte reste celui de la même époque. Une même région peut rester à l’écran pendant plusieurs étapes.</p>')+title('Écouter')+div('reading','<p>Dans un replay, sélectionne une étape ou lance la lecture continue. Narrateur et Narratrice utilisent Supertonic 3. Ces deux voix françaises de synthèse partagent un modèle d’environ 111 Mo. Kokoro utilise un autre modèle d’environ 92 Mo. Le premier lancement télécharge le modèle et son moteur. Le navigateur les garde en cache si possible. La synthèse se fait sur ton appareil et peut prendre du temps sur mobile. Les voix de ton système peuvent utiliser un service distant. Les réglages de voix et de vitesse sont mémorisés localement.</p><p>Le mode sans voix avance selon la longueur du texte. Les replays personnels et régionaux s’arrêtent à la dernière étape. Dans le livre, la voix lit la section choisie.</p>')+title('Repères et continuité')+div('reading','<p>Cette adaptation reprend les 66 sections des Chroniques de Runeterra, avec 173 biographies et une sélection de rôles secondaires. Les frises proposent un ordre de lecture. Les scènes de légendes, les versions antérieures et les événements sans date sont signalés lorsque leur place est incertaine. Arcane sert de fil conducteur pour les cités sœurs.</p>')+title('Sources et crédits')+links.map(([a,u])=>external(a,u)).join('')+external('Relief de Runeterra · Riot Games via EarlyGame','https://earlygame.com/lol/lol-lore-runeterra')+external('Carte du monde · Riot Games','https://map.leagueoflegends.com/fr_FR')+arts.map((u,i)=>external('Illustration · '+(regions.find(k=>R[k].a===i)?R[regions.find(k=>R[k].a===i)].n:'Accueil'),u)).join('')+external('Supertonic 3 · Supertone, voix M1 et F1','https://huggingface.co/Supertone/supertonic-3')+external('Version quantifiée · safwan-o','https://huggingface.co/safwan-o/supertonic-3-int8')+external('Conditions des voix Supertonic · OpenRAIL-M','https://huggingface.co/safwan-o/supertonic-3-int8/blob/main/LICENSE')+external('Kokoro · modèle ONNX et voix ff_siwis','https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX')+external('Prononciation française · Piper Plus G2P','https://www.npmjs.com/package/@piper-plus/g2p')+external('Icônes · Lucide','https://lucide.dev/license')+external('Règles des projets de fans','https://www.riotgames.com/en/legal')+little('Projet de fans non officiel et non commercial. Atlas des légendes was created under Riot Games’ “Legal Jibber Jabber” policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project.'))}
 function external(a,u){return '<a class="out" target="_blank" rel="noopener noreferrer" href="'+esc(u)+'">'+esc(a)+' '+icon('ArrowUpRight')+'</a>'}
+const names={M1:'Narrateur',F1:'Narratrice',kokoro:'Kokoro'};
+const neural=v=>Object.hasOwn(names,v);
+const rates=[.8,.9,.95,1,1.1,1.2,1.5,2];
+const french=()=>Array.from(window.speechSynthesis?.getVoices()||[]).filter(v=>/^fr[-_]?/i.test(v.lang));
+const prime=v=>/natural|premium|naturelle|améliorée|enhanced|neural/i.test(v.name);
+function options(){
+ const rows=[['M1','Narrateur · 111 Mo'],['F1','Narratrice · 111 Mo'],['kokoro','Kokoro FR · 92 Mo'],['system','Voix de l’appareil'],...french().map(v=>['sys:'+v.voiceURI,v.name]),['mute','Sans voix']];
+ if(voice.startsWith('sys:')&&!rows.some(([v])=>v===voice))rows.push([voice,'Voix enregistrée']);
+ return rows.map(([v,n])=>'<option value="'+esc(v)+'" '+(v==voice?'selected':'')+'>'+esc(n)+'</option>').join('')
+}
+function sources(h){
+ return (h.bio?external('Biographie · Univers de Riot',h.bio):'')+external('Fiche officielle de '+h.n,h.url)
+}
+function portrait(k){
+ const h=H[k];
+ return banner(art(h.r),h.n,h.t,true)+pad(btn('start/hero/'+k,'Play','Tout écouter','action main wide')+little(h.s.length+' étapes · '+Math.max(1,Math.round(h.words/195))+' min de lecture · Touche un titre pour retrouver cette étape sur la carte.')+div('reading',h.s.map((s,i)=>go('hero/'+k+'/'+i,'<b>'+s.t+'</b><small>'+fmt(i+1)+' · '+R[s.r].n+'</small>','track')+'<p>'+linked(s.d)+'</p>').join(''))+sources(h))
+}
 function player(){
  return div('player',div('transport',btn('first','RotateCcw','Recommencer','square')+(mode=='page'?'':btn('prev','SkipBack','Étape précédente','square'))+go('play',icon('Play')+' Lire','play','id="play"')+(mode=='page'?'':btn('next','SkipForward','Étape suivante','square')))+
  (mode=='page'?'':div(steps.length>40?'meter long':'meter',steps.map((s,i)=>go('step/'+i,'',i===pos?'on':i<pos?'done':'','aria-label="'+esc(s.t)+'" title="'+esc(s.t)+'"')).join('')))+
- div('audio',icon('Volume2')+'<select aria-label="Narration" id="voice">'+[['system','Voix de l’appareil'],['kokoro','Kokoro FR · 92 Mo'],['mute','Sans voix']].map(([v,n])=>'<option value="'+v+'" '+(v==voice?'selected':'')+'>'+n+'</option>').join('')+'</select><select id="rate" aria-label="Vitesse">'+[.8,1,1.2,1.5,2].map(n=>'<option '+(n==rate?'selected':'')+' value="'+n+'">× '+String(n).replace('.',',')+'</option>').join('')+'</select>')+'<div role="status" id="status"></div>')
+ div('audio',icon('Volume2')+'<select aria-label="Narration" id="voice">'+options()+'</select><select id="rate" aria-label="Vitesse">'+rates.map(n=>'<option '+(n==rate?'selected':'')+' value="'+n+'">× '+String(n).replace('.',',')+'</option>').join('')+'</select>')+'<div role="status" id="status"></div>')
 }
 function page(n){
  let p=P[n],text=p.items.map(([k,a,b])=>k==='name'?a+'. '+b+'.':k==='sub'?a+'.':a).join(' ');
@@ -61,7 +80,7 @@ function storyline(kind,key,i,spot){
  pos=Math.min(steps.length-1,Math.max(0,+i||0));let s=steps[pos],r=s.r;
  let n=hero?hero.n:kind==='region'?R[key].n:'Runeterra';let place=s.spots?.[key]||s.spots?.[r];
  let others=heroes.filter(h=>h!==key&&(H[h].s.some(e=>e.id&&e.id===s.id)||new RegExp('(^|[^\\p{L}])'+H[h].n.replaceAll('.','\\.')+'(?=$|[^\\p{L}])','u').test(s.d)));
- return banner(art(r),n,(hero?'Replay':'Frise')+' · '+(pos+1)+' / '+steps.length+' · '+R[r].n,true)+pad(player()+'<div class="small">'+(s.a!==undefined?A[s.a]:hero.t)+'</div>'+(place?div('where',icon('MapPin')+place):'')+'<h2 aria-live="polite">'+s.t+'</h2>'+div('prose',linked(s.d))+regionLinks([...s.rs])+btn('page/'+s.p,'BookOpen','Lire le passage · p. '+s.p,'action wide')+(others.length?title('Personnages liés')+group(others.map(k=>chip('hero/'+k,H[k].n)).join('')):'')+title(hero?'Son histoire en '+steps.length+' étapes':'Tous les événements')+stepList(steps,kind+'/'+key,pos,!hero,spot)+(hero?external('Fiche officielle de '+n,hero.url):''))
+ return banner(art(r),n,(hero?'Replay':'Frise')+' · '+(pos+1)+' / '+steps.length+' · '+R[r].n,true)+pad(player()+'<div class="small">'+(s.a!==undefined?A[s.a]:hero.t)+'</div>'+(place?div('where',icon('MapPin')+place):'')+'<h2 aria-live="polite">'+s.t+'</h2>'+div('prose',linked(s.d))+(hero?btn('portrait/'+key,'BookOpen','Lire le portrait complet','action wide'):'')+regionLinks([...s.rs])+btn('page/'+s.p,'BookOpen','Lire le passage · p. '+s.p,'action wide')+(others.length?title('Personnages liés')+group(others.map(k=>chip('hero/'+k,H[k].n)).join('')):'')+title(hero?'Son histoire en '+steps.length+' étapes':'Tous les événements')+stepList(steps,kind+'/'+key,pos,!hero,spot)+(hero?sources(hero):''))
 }
 const field=$('field'),pins=$('pins'),cam={x:531,y:554,z:1},points=new Map(),normal=k=>k==='Z'?'P':k;
 let base=1,hold=null,moved=false,prevRegion='',connected=[],focusArea='',blockClick=0;
@@ -141,16 +160,16 @@ function show(dest,{save=true,keep=false}={}){
  if(mode!=='find'){$('q').value='';query=''}
  document.body.classList.remove('maponly');
  if(['home','zone'].includes(m))document.body.classList.remove('expanded');
- if(m==='page'&&window.innerWidth<861)document.body.classList.add('expanded');
+ if((m==='portrait'||m==='page')&&window.innerWidth<861)document.body.classList.add('expanded');
  if(m!=='page'&&!keep&&['region','hero','world'].includes(m))document.body.classList.remove('expanded');
- const html=m==='hero'||m==='region'||m==='world'?storyline(m,k,x,f):m==='zone'?zone(k,x||'timeline',f):m==='page'?page(+k):m==='time'?time():m==='book'?book():m==='heroes'?personList(k):m==='find'?find():m==='info'?info():explore();
+ const html=m==='hero'||m==='region'||m==='world'?storyline(m,k,x,f):m==='zone'?zone(k,x||'timeline',f):m==='portrait'?portrait(k):m==='page'?page(+k):m==='time'?time():m==='book'?book():m==='heroes'?personList(k):m==='find'?find():m==='info'?info():explore();
  $('panel').innerHTML=html;$('scroll').scrollTop=0;
- if(mode==='hero')try{localStorage.setItem('atlas-lecture',JSON.stringify([selected,pos]))}catch{}
- let s=steps[pos],r=s?.r||(m==='zone'?k:''),rel=s?[...s.rs].filter(a=>a!==r):[];
+ if(mode==='hero')try{localStorage.setItem('atlas-lecture',JSON.stringify([selected,pos,2]))}catch{}
+ let s=steps[pos],r=s?.r||(m==='zone'?k:m==='portrait'?H[k].r:''),rel=s?[...s.rs].filter(a=>a!==r):[];
  if(m==='hero'&&pos&&steps[pos-1].r!==r)rel.push(steps[pos-1].r);
  let caption=s&&m!=='page'?(m==='hero'?H[k].n:'Événement')+'  ·  '+(pos+1)+'/'+steps.length+'  —  '+(s.spots?.[k]||s.spots?.[r]||s.t):'';
  focusMap(r,rel,caption);
- $('nav').innerHTML=nav.map(([a,i,t])=>go(a,icon(i)+t,a===({zone:'home',region:'home',hero:'heroes',page:'book',world:'time'})[m]||m===a?'on':'')).join('');
+ $('nav').innerHTML=nav.map(([a,i,t])=>go(a,icon(i)+t,a===({zone:'home',region:'home',hero:'heroes',portrait:'heroes',page:'book',world:'time'})[m]||m===a?'on':'')).join('');
  $('tools').innerHTML=(trail.length?btn('back','ArrowLeft','Retour'):div('small','Explorer'))+btn('fit','Scan','Vue globale')+btn('expand','BookOpen','Lecture','inline onlysmall')+btn('bigmap','Map','Carte','inline onlysmall');
  if(steps.length){for(const [n,b] of [['next',pos===steps.length-1],['prev',pos===0]]){let el=$('panel').querySelector('[data-go="'+n+'"]');if(el)el.disabled=b}updatePlay()}
 }
@@ -178,7 +197,8 @@ $('q').addEventListener('input',e=>{let q=e.target.value.trim();if(!q){if(mode==
 $('q').addEventListener('keydown',e=>{if(e.key==='Enter'){let a=$('panel').querySelector('button');if(a&&mode==='find'){e.target.blur();a.click()}}});
 document.addEventListener('change',e=>{if(e.target.id==='placefilter')return show('zone/'+selected+'/timeline'+(e.target.value!==''?'/'+e.target.value:''),{save:false});if(e.target.id==='homefilter')return show('heroes/'+e.target.value,{save:false});if(!['rate','voice'].includes(e.target.id))return;
  const auto=playing;halt();if(e.target.id==='rate')rate=+e.target.value;else {voice=e.target.value;preferredSet=true;}
- if(auto)play();else statusText(voice==='kokoro'?'Kokoro se chargera à la première lecture.':'')
+ try{localStorage.setItem('atlas-voix',JSON.stringify([voice,rate]))}catch{}
+ updatePlay();if(auto)play();else statusText(neural(voice)?names[voice]+' · Synthèse locale à la première lecture.':'')
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(document.body.className)document.body.className='';else back();return}
  if(e.target.closest('input,select,button,a,summary')||!steps.length)return;
@@ -205,18 +225,27 @@ function waitFor(t,id,fn){
  clearTimeout(timer);ms=t;until=Date.now()+t;
  timer=setTimeout(()=>{if(id===token&&playing)fn()},t)
 }
+const aliases={Jinx:'Djinkss',Jayce:'Djeïsse',Vi:'Vaï',Zaun:'Zaune',Powder:'Paoudeur',Caitlyn:'Kéïtline',Silco:'Silko',Hextech:'ex-tèque',Ekko:'Éko',Viego:'Viégo',Thresh:'Trèche',Jhin:'Djine',Yasuo:'Yassouo',Lux:'Luxe',Noxus:'Noxusse',Shurima:'Chourima',Runeterra:'Rune Terra',Yone:'Yoné',Vander:'Vandeur',Warwick:'Warwik',Ryze:'Raïze',Ashe:'Ache',Aatrox:'Aatrokse',Hwei:'Houéï',Ionia:'Ionya'};
+const aliasRE=new RegExp('(?<![\\p{L}])('+keys(aliases).join('|')+')(?![\\p{L}])','gu');
 function fragments(i){
- const s=steps[i],prefix=mode==='hero'&&i===0?H[selected].n+'. ':'';
- const txt=(prefix+s.t+'. '+s.d).replace(/Jarvan III\b/g,'Jarvan trois').replace(/Jarvan IV\b/g,'Jarvan quatre').replace(/Jarvan Ier/g,'Jarvan premier').replace(/Dr\. Mundo/g,'Docteur Mundo').replace(/([.!?])\./g,'$1').replaceAll('’',"'");
- const chunks=[];
- for(const sentence of txt.split(/(?<=[.!?…])\s+/)){
-  for(const word of sentence.split(/\s+/)){
-   const last=chunks.length-1;
-   if(last<0||chunks[last].length+word.length>188||(/[.!?…]$/.test(chunks[last])&&chunks[last].length>82))chunks.push(word);
-   else chunks[last]+=' '+word
+ const s=steps[i],prefix=mode==='hero'?(i===0?H[selected].n+'. ':''):s.t+'. ';
+ const txt=(prefix+s.d).replace(/Jarvan III\b/g,'Jarvan trois').replace(/Jarvan IV\b/g,'Jarvan quatre').replace(/Jarvan Ier/g,'Jarvan premier').replace(/Dr\. Mundo/g,'Docteur Mundo').replace(/([.!?])\./g,'$1').replaceAll('’',"'").replace(aliasRE,m=>aliases[m]);
+ const out=[];
+ for(let sentence of txt.split(/(?<=[.!?…])\s+/)){
+  while(sentence.length>180){
+   let head=sentence.slice(0,177);
+   let cut=Math.max(head.lastIndexOf(', '),head.lastIndexOf(' ;'),head.lastIndexOf(' :'));
+   if(cut<65)cut=Math.max(head.lastIndexOf(' et '),head.lastIndexOf(' mais '),head.lastIndexOf(' quand '),head.lastIndexOf(' qui '));
+   if(cut<65)cut=head.lastIndexOf(' ');
+   if(cut<1)cut=176;
+   out.push(sentence.slice(0,cut+1).trimEnd().replace(/[,;:]?$/,','));
+   sentence=sentence.slice(cut+1).trimStart()
   }
+  const last=out.length-1;
+  if(last>=0&&out[last].length+sentence.length<(last===0?106:164))out[last]+=' '+sentence;
+  else if(sentence)out.push(sentence)
  }
- return chunks
+ return out
 }
 function play(){
  if(!steps.length||playing)return;
@@ -224,7 +253,7 @@ function play(){
  const id=token;
  playing=true;
  if(paused){
-  paused=false;updatePlay();statusText(voiceNote||(nowKind==='audio'?'Kokoro · Français · ':'Lecture · ')+(chunk+1)+' / '+chunks.length);
+  paused=false;updatePlay();statusText(voiceNote||(nowKind==='audio'?names[runningVoice]+' · Français · ':'Lecture · ')+(chunk+1)+' / '+chunks.length);
   if(pendingDone){pendingDone=false;advance(id);return}
   if(pendingAudio){const b=pendingAudio;pendingAudio=null;output(b,id);return}
   if(nowKind==='system'){speechSynthesis.resume();waitFor(ms,id,()=>systemFailure(id));return}
@@ -235,7 +264,7 @@ function play(){
  }
  updatePlay();voiceNote='';runningVoice=voice;
  chunks=fragments(pos);chunk=0;
- if(voice==='kokoro'){
+ if(neural(voice)){
   try{context??=new AudioContext();context.resume().catch(()=>{if(id===token)fallback(id)})}catch{return fallback(id)}
  }
  read(id)
@@ -254,8 +283,8 @@ function systemFailure(id){
 }
 function fallback(id,error){
  if(id!==token)return;
- console.warn('Kokoro',String(error||'Sortie audio non disponible'));
- voiceNote='Kokoro indisponible. Relais par la voix de l’appareil.';voice='system';runningVoice='system';preferredSet=true;
+ console.warn(names[runningVoice],String(error||'Sortie audio non disponible'));
+ voiceNote=names[runningVoice]+' indisponible. Relais par la voix de l’appareil.';voice='system';runningVoice='system';preferredSet=true;
  if($('voice'))$('voice').value=voice;
  silence();if(paused){nowKind='';return}read(id)
 }
@@ -263,14 +292,17 @@ function output(pcm,id){
  if(id!==token)return;
  if(paused){pendingAudio=pcm;return}
  if(context.state!=='running'){fallback(id);return}
- const buffer=context.createBuffer(1,pcm.length,24000);buffer.copyToChannel(pcm,0);
- source=context.createBufferSource();source.buffer=buffer;source.playbackRate.value=rate;source.connect(context.destination);
- nowKind='audio';statusText('Kokoro · Français · '+(chunk+1)+' / '+chunks.length);
+ const hz=runningVoice==='kokoro'?24000:44100;
+ const gap=chunk===chunks.length-1?.42:/[,;:]$/.test(chunks[chunk])?.06:.16;
+ const buffer=context.createBuffer(1,pcm.length+Math.floor(hz*gap/rate),hz);buffer.copyToChannel(pcm,0);
+ source=context.createBufferSource();source.buffer=buffer;source.playbackRate.value=1;source.connect(context.destination);
+ nowKind='audio';statusText(names[runningVoice]+' · Français · '+(chunk+1)+' / '+chunks.length);
  source.onended=()=>advance(id);source.start()
 }
 let jobs=new Map(),sampleCache=new Map();
 function synth(txt){
- if(sampleCache.has(txt))return sampleCache.get(txt);
+ const key=runningVoice+' '+rate+' '+txt;
+ if(sampleCache.has(key))return sampleCache.get(key);
  if(!worker){
   const u=URL.createObjectURL(new Blob([$('voicescript').textContent],{type:'text/javascript'}));
   worker=new Worker(u,{type:'module'});
@@ -279,34 +311,37 @@ function synth(txt){
  }
  const result=new Promise((ok,fail)=>{
   const id=++req;const t=setTimeout(()=>{jobs.delete(id);fail(Error('Délai dépassé'))},120000);
-  jobs.set(id,{ok,fail,t});worker.postMessage({id,txt})
+  jobs.set(id,{ok,fail,t});worker.postMessage({id,txt,voice:runningVoice,rate})
  });
- sampleCache.set(txt,result);if(sampleCache.size>8)sampleCache.delete(sampleCache.keys().next().value);
- result.catch(()=>sampleCache.delete(txt));return result
+ sampleCache.set(key,result);if(sampleCache.size>8)sampleCache.delete(sampleCache.keys().next().value);
+ result.catch(()=>sampleCache.delete(key));return result
 }
 function read(id){
  if(id!==token||!playing)return;
  const txt=chunks[chunk];statusText(voiceNote||'Lecture · '+(chunk+1)+' / '+chunks.length);
  if(runningVoice==='mute'){nowKind='wait';waitFor(Math.max(1800,txt.split(/\s+/).length*350)/rate,id,()=>advance(id));return}
- if(runningVoice==='kokoro'){
-  nowKind='loading';statusText('Kokoro · '+(worker?'Synthèse en cours…':'Chargement du modèle français…'));
-  try{synth(txt).then(pcm=>{if(id!==token)return;output(pcm,id);const nextText=chunks[chunk+1]||(pos+1<steps.length?fragments(pos+1)[0]:'');if(nextText&&runningVoice==='kokoro')synth(nextText).catch(()=>{})}).catch(e=>fallback(id,e))}catch(e){fallback(id,e)}
+ if(neural(runningVoice)){
+  nowKind='loading';statusText(names[runningVoice]+' · '+(worker?'Synthèse en cours…':'Chargement du modèle français…'));
+  try{synth(txt).then(pcm=>{if(id!==token)return;output(pcm,id);const nextText=chunks[chunk+1]||(pos+1<steps.length?fragments(pos+1)[0]:'');if(nextText&&neural(runningVoice))synth(nextText).catch(()=>{})}).catch(e=>fallback(id,e))}catch(e){fallback(id,e)}
   return
  }
  if(!window.speechSynthesis||!window.SpeechSynthesisUtterance)return systemFailure(id);
  try{
  const u=uttering=new SpeechSynthesisUtterance(txt);u.lang='fr-FR';u.rate=rate;
- const vs=speechSynthesis.getVoices().filter(v=>/^fr[-_]?/i.test(v.lang));
- const fr=vs.find(v=>v.localService&&v.lang==='fr-FR')||vs.find(v=>v.lang==='fr-FR')||vs[0];if(fr)u.voice=fr;
+ const vs=french(),fr=vs.find(v=>'sys:'+v.voiceURI===runningVoice)||vs.find(prime)||vs.find(v=>v.lang==='fr-FR')||vs[0];if(fr)u.voice=fr;
  u.onend=()=>{if(uttering===u)advance(id)};u.onerror=()=>{if(uttering===u)systemFailure(id)};nowKind='system';
  waitFor(14000+txt.length*155/rate,id,()=>systemFailure(id));speechSynthesis.resume();speechSynthesis.speak(u)
  }catch{systemFailure(id)}
 }
 let preferredSet=false;
+try{
+ const [v,speed]=JSON.parse(localStorage.getItem('atlas-voix'));
+ if(neural(v)||v==='system'||v==='mute'||v.startsWith('sys:')){voice=v;preferredSet=true}
+ if(rates.includes(speed))rate=speed
+}catch{}
 function chooseFrench(){
- if(preferredSet||steps.length)return;
- const vs=window.speechSynthesis?.getVoices()||[];
- voice=vs.some(v=>/^fr[-_]?/i.test(v.lang))?'system':'kokoro';
+ if(!preferredSet&&!steps.length)voice='M1';
+ if($('voice'))$('voice').innerHTML=options()
 }
 chooseFrench();
 window.speechSynthesis?.addEventListener?.('voiceschanged',chooseFrench);
