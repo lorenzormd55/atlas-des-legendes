@@ -205,13 +205,26 @@ function waitFor(t,id,fn){
  clearTimeout(timer);ms=t;until=Date.now()+t;
  timer=setTimeout(()=>{if(id===token&&playing)fn()},t)
 }
+function fragments(i){
+ const s=steps[i],prefix=mode==='hero'&&i===0?H[selected].n+'. ':'';
+ const txt=(prefix+s.t+'. '+s.d).replace(/Jarvan III\b/g,'Jarvan trois').replace(/Jarvan IV\b/g,'Jarvan quatre').replace(/Jarvan Ier/g,'Jarvan premier').replace(/Dr\. Mundo/g,'Docteur Mundo').replace(/([.!?])\./g,'$1').replaceAll('’',"'");
+ const chunks=[];
+ for(const sentence of txt.split(/(?<=[.!?…])\s+/)){
+  for(const word of sentence.split(/\s+/)){
+   const last=chunks.length-1;
+   if(last<0||chunks[last].length+word.length>188||(/[.!?…]$/.test(chunks[last])&&chunks[last].length>82))chunks.push(word);
+   else chunks[last]+=' '+word
+  }
+ }
+ return chunks
+}
 function play(){
  if(!steps.length||playing)return;
  if(ended){jump(0,true);return}
  const id=token;
  playing=true;
  if(paused){
-  paused=false;updatePlay();statusText(voiceNote);
+  paused=false;updatePlay();statusText(voiceNote||(nowKind==='audio'?'Kokoro · Français · ':'Lecture · ')+(chunk+1)+' / '+chunks.length);
   if(pendingDone){pendingDone=false;advance(id);return}
   if(pendingAudio){const b=pendingAudio;pendingAudio=null;output(b,id);return}
   if(nowKind==='system'){speechSynthesis.resume();waitFor(ms,id,()=>systemFailure(id));return}
@@ -221,16 +234,7 @@ function play(){
   read(id);return
  }
  updatePlay();voiceNote='';runningVoice=voice;
- const s=steps[pos],prefix=mode==='hero'&&pos===0?H[selected].n+'. ':'';
- const txt=(prefix+s.t+'. '+s.d).replace(/Jarvan III\b/g,'Jarvan trois').replace(/Jarvan IV\b/g,'Jarvan quatre').replace(/Jarvan Ier/g,'Jarvan premier').replace(/Dr\. Mundo/g,'Docteur Mundo').replace(/([.!?])\./g,'$1').replaceAll('’',"'");
- chunks=[];chunk=0;
- for(const sentence of txt.split(/(?<=[.!?…])\s+/)){
-  for(const word of sentence.split(/\s+/)){
-   const last=chunks.length-1;
-   if(last<0||chunks[last].length+word.length>188||(/[.!?…]$/.test(chunks[last])&&chunks[last].length>82))chunks.push(word);
-   else chunks[last]+=' '+word
-  }
- }
+ chunks=fragments(pos);chunk=0;
  if(voice==='kokoro'){
   try{context??=new AudioContext();context.resume().catch(()=>{if(id===token)fallback(id)})}catch{return fallback(id)}
  }
@@ -286,7 +290,7 @@ function read(id){
  if(runningVoice==='mute'){nowKind='wait';waitFor(Math.max(1800,txt.split(/\s+/).length*350)/rate,id,()=>advance(id));return}
  if(runningVoice==='kokoro'){
   nowKind='loading';statusText('Kokoro · '+(worker?'Synthèse en cours…':'Chargement du modèle français…'));
-  try{synth(txt).then(pcm=>{if(id!==token)return;output(pcm,id);if(chunks[chunk+1]&&runningVoice==='kokoro')synth(chunks[chunk+1]).catch(()=>{})}).catch(e=>fallback(id,e))}catch(e){fallback(id,e)}
+  try{synth(txt).then(pcm=>{if(id!==token)return;output(pcm,id);const nextText=chunks[chunk+1]||(pos+1<steps.length?fragments(pos+1)[0]:'');if(nextText&&runningVoice==='kokoro')synth(nextText).catch(()=>{})}).catch(e=>fallback(id,e))}catch(e){fallback(id,e)}
   return
  }
  if(!window.speechSynthesis||!window.SpeechSynthesisUtterance)return systemFailure(id);
